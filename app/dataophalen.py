@@ -1,10 +1,8 @@
-
 import requests
 from pydantic import BaseModel, Field, ValidationError
+from app.db import opslaan
 
 URL = "https://datasets.cbs.nl/odata/v1/CBS/85455NED/Observations"
-
-MEETWAARDEN = ["3000800", "M001906"]
 PAGINA_GROOTTE = 50000
 
 
@@ -47,9 +45,81 @@ def ophalendata():
         alle_rijen.extend(rijen)
         print(f"{len(alle_rijen)} waarnemingen opgehaald")
 
-        skip += PAGINA_GROOTTE
+        skip += len(rijen)
 
     if not alle_rijen:
         raise ValueError("API gaf een leeg antwoord")
 
     return alle_rijen
+
+
+def combineer(rijen):
+    gecombineerd = {}
+
+    dimensies = [
+        "Perioden",
+        "Geslacht",
+        "Leeftijd",
+        "GeboortelandOuders",
+        "Herkomstland",
+        "Startkwalificatie",
+    ]
+
+    for rij in rijen:
+        sleutel = tuple(rij[kolom] for kolom in dimensies)
+
+        if sleutel not in gecombineerd:
+            gecombineerd[sleutel] = {
+                kolom: rij[kolom] for kolom in dimensies
+            }
+            gecombineerd[sleutel]["werkloze_beroepsbevolking"] = None
+            gecombineerd[sleutel]["werkloosheidspercentage"] = None
+
+        waarde = rij["Value"]
+
+        if waarde is not None and rij["ValueAttribute"] != "Impossible":
+            if rij["Measure"] == "3000800":
+                gecombineerd[sleutel]["werkloze_beroepsbevolking"] = waarde
+            elif rij["Measure"] == "M001906":
+                gecombineerd[sleutel]["werkloosheidspercentage"] = waarde
+
+    return list(gecombineerd.values())
+
+
+def valideer(rijen):
+    geldig = []
+    fouten = 0
+
+    for rij in rijen:
+        try:
+            geldig.append(Rij.model_validate(rij))
+        except ValidationError:
+            fouten += 1
+
+    return geldig, fouten
+
+
+if __name__ == "__main__":
+    try:
+        ruw = ophalendata()
+        gecombineerd = combineer(ruw)
+        geldig, fouten = valideer(gecombineerd)
+
+        print("\nResultaten:")
+        print(f"Ruwe waarnemingen: {len(ruw)}")
+        print(f"Gecombineerde rijen: {len(gecombineerd)}")
+        print(f"Geldige rijen: {len(geldig)}")
+        print(f"Ongeldige rijen: {fouten}")
+
+        opslaan(geldig)
+
+    except requests.Timeout:
+        print("Time-out: de CBS-API reageerde niet op tijd")
+    except requests.HTTPError as e:
+        print(f"HTTP-fout: {e}")
+    except requests.RequestException as e:
+        print(f"Verbindingsfout: {e}")
+    except ValueError as e:
+        print(e)
+    except Exception as e:
+        print(f"Fout bij verwerken of opslaan: {e}")
