@@ -30,6 +30,18 @@ def opslaan(rijen):
         for rij in rijen
     ]
 
+    for rij in gegevens:
+        if (
+                rij[0] == "2025JJ00"
+                and rij[1] == "Mannen"
+                and rij[2] == "15-75"
+                and rij[3] == "Totaal"
+                and rij[4] == "Totaal"
+                and rij[5] == "Totaal"
+        ):
+            print("test nden:", rij)
+
+
     query = """
         INSERT INTO werkloosheid (
             periode,
