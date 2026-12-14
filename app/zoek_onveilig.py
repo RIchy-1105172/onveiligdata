@@ -18,8 +18,8 @@ def verbinden():
 def zoek_geslacht(geslacht):
     conn = verbinden()
     cur = conn.cursor()
-    query = "SELECT periode, geslacht, werkloze_beroepsbevolking FROM werkloosheid WHERE geslacht = '" + geslacht + "';"
-    cur.execute(query)
+    query = "SELECT periode, geslacht, werkloze_beroepsbevolking FROM werkloosheid WHERE geslacht = %s;"
+    cur.execute(query, (geslacht,))
     for rij in cur.fetchall():
         print(rij)
     conn.close()
