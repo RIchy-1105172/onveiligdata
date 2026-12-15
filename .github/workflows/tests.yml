@@ -6,6 +6,8 @@ name: Python Tests and Security
     branches: [master]
   pull_request:
     branches: [master]
+  schedule:
+    - cron: "0 5 * * *"
 
 jobs:
   tests:

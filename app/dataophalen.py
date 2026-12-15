@@ -1,11 +1,15 @@
 import requests
+import time
+
 from pydantic import BaseModel, Field, ValidationError
-from app.db import opslaan
+from app.db import opslaan, registreer_import, controleer_data
 from app.loggingconfig import logger
 
 
 URL = "https://datasets.cbs.nl/odata/v1/CBS/85455NED/Observations"
 PAGINA_GROOTTE = 50000
+MAX_POGINGEN = 3
+WACHTTIJD = 2
 
 
 class Rij(BaseModel):
@@ -30,17 +34,36 @@ def ophalendata():
     )
 
     while True:
-        antwoord = requests.get(
-            URL,
-            params={
-                "$filter": filter_meetwaarden,
-                "$top": PAGINA_GROOTTE,
-                "$skip": skip,
-            },
-            timeout=60,
-        )
+        for poging in range(1, MAX_POGINGEN + 1):
+            try:
+                antwoord = requests.get(
+                    URL,
+                    params={
+                        "$filter": filter_meetwaarden,
+                        "$top": PAGINA_GROOTTE,
+                        "$skip": skip,
+                    },
+                    timeout=60,
+                )
 
-        antwoord.raise_for_status()
+                antwoord.raise_for_status()
+                break
+
+            except (requests.Timeout, requests.ConnectionError, requests.HTTPError):
+                if poging == MAX_POGINGEN:
+                    raise
+
+                wachttijd = WACHTTIJD * (2 ** (poging - 1))
+
+                logger.warning(
+                    "Ophalen mislukt (poging %s/%s). Nieuwe poging over %s seconden.",
+                    poging,
+                    MAX_POGINGEN,
+                    wachttijd,
+                )
+
+                time.sleep(wachttijd)
+
         rijen = antwoord.json().get("value", [])
 
         if not rijen:
@@ -129,8 +152,16 @@ def valideer(rijen):
     return geldig, fouten
 
 
+
 if __name__ == "__main__":
     logger.info("CBS-import gestart")
+
+    starttijd = time.perf_counter()
+
+    ruw = []
+    gecombineerd = []
+    geldig = []
+    fouten = 0
 
     try:
         ruw = ophalendata()
@@ -144,29 +175,40 @@ if __name__ == "__main__":
         print(f"Ongeldige rijen: {fouten}")
 
         opslaan(geldig)
+        controleer_data()
 
-        logger.info(
-            "CBS-import succesvol afgerond: %s rijen opgeslagen",
-            len(geldig)
+        duur = round(time.perf_counter() - starttijd, 2)
+
+        registreer_import(
+            status="succesvol",
+            ruwe_rijen=len(ruw),
+            gecombineerde_rijen=len(gecombineerd),
+            geldige_rijen=len(geldig),
+            ongeldige_rijen=fouten,
+            duur_seconden=duur,
         )
 
-    except requests.Timeout:
-        logger.exception("Time-out bij ophalen CBS-data")
-        print("Time-out: de CBS-API reageerde niet op tijd")
+        logger.info(
+            "CBS-import succesvol afgerond in %s seconden",
+            duur,
+        )
 
-    except requests.HTTPError as e:
-        logger.exception("HTTP-fout bij ophalen CBS-data")
-        print(f"HTTP-fout: {e}")
+    except Exception as e:
+        duur = round(time.perf_counter() - starttijd, 2)
 
-    except requests.RequestException:
-        logger.exception("Verbindingsfout bij CBS-API")
-        print("Verbindingsfout bij ophalen CBS-data")
+        logger.exception("CBS-import mislukt")
 
-    except ValueError as e:
-        logger.exception("Fout bij verwerken CBS-data")
-        print(e)
+        try:
+            registreer_import(
+                status="mislukt",
+                ruwe_rijen=len(ruw),
+                gecombineerde_rijen=len(gecombineerd),
+                geldige_rijen=len(geldig),
+                ongeldige_rijen=fouten,
+                duur_seconden=duur,
+                foutmelding=str(e)[:2000],
+            )
+        except Exception:
+            logger.exception("Importgeschiedenis kon niet worden opgeslagen")
 
-    except Exception:
-        logger.exception("Onverwachte fout tijdens import")
-        print("Fout bij verwerken of opslaan. Bekijk logs/app.log")
-
+        raise SystemExit(1)

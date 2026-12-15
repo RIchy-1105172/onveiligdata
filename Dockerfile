@@ -13,4 +13,4 @@ COPY --chown=appuser:appuser app ./app
 
 USER appuser
 
-CMD ["python", "-m", "app.dataophalen"]
+CMD ["python", "-m", "app.planner"]
