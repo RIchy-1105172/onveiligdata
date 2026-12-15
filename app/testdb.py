@@ -1,4 +1,4 @@
-from db import verbinden
+from app.db import verbinden
 
 try:
     with verbinden() as conn:
