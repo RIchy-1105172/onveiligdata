@@ -1,4 +1,3 @@
-
 import requests
 from pydantic import BaseModel, Field, ValidationError
 from app.db import opslaan
@@ -21,6 +20,8 @@ class Rij(BaseModel):
 
 
 def ophalendata():
+    logger.info("Start ophalen CBS-data")
+
     alle_rijen = []
     skip = 0
 
@@ -46,12 +47,23 @@ def ophalendata():
             break
 
         alle_rijen.extend(rijen)
+
+        logger.info(
+            "%s waarnemingen opgehaald",
+            len(alle_rijen)
+        )
+
         print(f"{len(alle_rijen)} waarnemingen opgehaald")
 
         skip += len(rijen)
 
     if not alle_rijen:
         raise ValueError("API gaf een leeg antwoord")
+
+    logger.info(
+        "Ophalen CBS-data afgerond: %s waarnemingen",
+        len(alle_rijen)
+    )
 
     return alle_rijen
 
@@ -75,6 +87,7 @@ def combineer(rijen):
             gecombineerd[sleutel] = {
                 kolom: rij[kolom] for kolom in dimensies
             }
+
             gecombineerd[sleutel]["werkloze_beroepsbevolking"] = None
             gecombineerd[sleutel]["werkloosheidspercentage"] = None
 
@@ -83,8 +96,15 @@ def combineer(rijen):
         if waarde is not None and rij["ValueAttribute"] != "Impossible":
             if rij["Measure"] == "3000800":
                 gecombineerd[sleutel]["werkloze_beroepsbevolking"] = waarde
+
             elif rij["Measure"] == "M001906":
                 gecombineerd[sleutel]["werkloosheidspercentage"] = waarde
+
+    logger.info(
+        "%s waarnemingen gecombineerd tot %s rijen",
+        len(rijen),
+        len(gecombineerd)
+    )
 
     return list(gecombineerd.values())
 
@@ -96,13 +116,22 @@ def valideer(rijen):
     for rij in rijen:
         try:
             geldig.append(Rij.model_validate(rij))
+
         except ValidationError:
             fouten += 1
+
+    logger.info(
+        "%s rijen gevalideerd, %s fouten",
+        len(geldig),
+        fouten
+    )
 
     return geldig, fouten
 
 
 if __name__ == "__main__":
+    logger.info("CBS-import gestart")
+
     try:
         ruw = ophalendata()
         gecombineerd = combineer(ruw)
@@ -115,6 +144,11 @@ if __name__ == "__main__":
         print(f"Ongeldige rijen: {fouten}")
 
         opslaan(geldig)
+
+        logger.info(
+            "CBS-import succesvol afgerond: %s rijen opgeslagen",
+            len(geldig)
+        )
 
     except requests.Timeout:
         logger.exception("Time-out bij ophalen CBS-data")
@@ -135,3 +169,4 @@ if __name__ == "__main__":
     except Exception:
         logger.exception("Onverwachte fout tijdens import")
         print("Fout bij verwerken of opslaan. Bekijk logs/app.log")
+

@@ -7,9 +7,10 @@ LOG_MAP.mkdir(exist_ok=True)
 
 logging.basicConfig(
     filename=LOG_MAP / "app.log",
-    level=logging.ERROR,
-    format="%(asctime)s - %(levelname)s - %(message)s",
-    encoding="utf-8"
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
+    encoding="utf-8",
+    filemode="a"
 )
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("cbs_app")

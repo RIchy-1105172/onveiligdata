@@ -3,6 +3,7 @@ FROM python:3.12-slim
 WORKDIR /app
 
 RUN useradd --create-home appuser
+RUN mkdir -p /app/logs && chown appuser:appuser /app/logs
 
 COPY requirements.txt .
 
