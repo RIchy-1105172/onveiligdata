@@ -281,12 +281,32 @@ def trends(
     geboorteland_ouders: str | None = None,
     startkwalificatie: str | None = None,
 ):
+    standaard_filters = {
+        "geslacht": "T001038",
+        "leeftijd": "52052",
+        "herkomstland": "T001040",
+        "geboorteland_ouders": "T001638",
+        "startkwalificatie": "T001068",
+    }
+
+    waarden = {
+        "geslacht": geslacht,
+        "leeftijd": leeftijd,
+        "herkomstland": herkomstland,
+        "geboorteland_ouders": geboorteland_ouders,
+        "startkwalificatie": startkwalificatie,
+    }
+
+    for naam, standaardwaarde in standaard_filters.items():
+        if waarden[naam] is None:
+            waarden[naam] = standaardwaarde
+
     where, parameters = bouw_filters(
-        geslacht,
-        leeftijd,
-        herkomstland,
-        geboorteland_ouders,
-        startkwalificatie,
+        waarden["geslacht"],
+        waarden["leeftijd"],
+        waarden["herkomstland"],
+        waarden["geboorteland_ouders"],
+        waarden["startkwalificatie"],
         periode_type,
     )
 
@@ -310,7 +330,7 @@ def trends(
         "resultaten": [
             {
                 "periode": rij[0],
-                "gemiddeld_percentage": (
+                "werkloosheidspercentage": (
                     float(rij[1]) if rij[1] is not None else None
                 ),
                 "aantal_waarnemingen": rij[2],
