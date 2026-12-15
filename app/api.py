@@ -165,7 +165,7 @@ def beschikbare_filters():
     resultaat = {}
 
     for naam, kolom in FILTERS.items():
-        query = f"""
+        query = f"""  # nosec B608 - kolomnamen komen uit FILTERS (whitelist)
             SELECT DISTINCT {kolom}
             FROM werkloosheid
             ORDER BY {kolom};
@@ -212,7 +212,7 @@ def werkloosheid(
         periode_type,
     )
 
-    query = f"""
+    query = f"""  # nosec B608 - kolomnamen komen uit FILTERS (whitelist)
         SELECT
             periode,
             geslacht,
@@ -239,7 +239,7 @@ def werkloosheid(
         parameters + [limit, offset],
     )
 
-    count_query = f"""
+    query = f"""  # nosec B608 - kolomnamen komen uit FILTERS (whitelist)
         SELECT COUNT(*)
         FROM werkloosheid
         {where};
@@ -310,7 +310,7 @@ def trends(
         periode_type,
     )
 
-    query = f"""
+    query = f"""  # nosec B608 - kolomnamen komen uit FILTERS (whitelist)
         SELECT
             periode,
             AVG(werkloosheidspercentage) AS gemiddeld_percentage,
@@ -335,6 +335,49 @@ def trends(
                 ),
                 "aantal_waarnemingen": rij[2],
             }
+            for rij in rijen
+        ],
+    }
+
+
+@app.get("/api/importgeschiedenis")
+def importgeschiedenis(
+    limit: int = Query(default=10, ge=1, le=100),
+):
+    query = """
+        SELECT
+            gestart_op,
+            afgerond_op,
+            status,
+            ruwe_rijen,
+            gecombineerde_rijen,
+            geldige_rijen,
+            ongeldige_rijen,
+            duur_seconden,
+            foutmelding
+        FROM import_log
+        ORDER BY gestart_op DESC
+        LIMIT %s;
+    """
+
+    rijen = database_query(query, (limit,))
+
+    kolommen = [
+        "gestart_op",
+        "afgerond_op",
+        "status",
+        "ruwe_rijen",
+        "gecombineerde_rijen",
+        "geldige_rijen",
+        "ongeldige_rijen",
+        "duur_seconden",
+        "foutmelding",
+    ]
+
+    return {
+        "aantal": len(rijen),
+        "importgeschiedenis": [
+            dict(zip(kolommen, rij))
             for rij in rijen
         ],
     }

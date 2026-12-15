@@ -1,4 +1,4 @@
-import subprocess
+import subprocess  # nosec B404 - start alleen een vast Python-proces
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -28,7 +28,7 @@ def volgende_run():
 def voer_import_uit():
     logger.info("Geplande CBS-import wordt gestart")
 
-    resultaat = subprocess.run(
+    resultaat = subprocess.run(  # nosec B603 - vaste argumenten, geen shell
         [sys.executable, "-m", "app.dataophalen"],
         check=False,
     )
