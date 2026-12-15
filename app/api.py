@@ -1,4 +1,3 @@
-import re
 
 from fastapi import FastAPI, HTTPException, Query
 from psycopg import Error
@@ -63,6 +62,7 @@ FILTER_LABELS = {
     },
 }
 
+
 def bouw_filters(
     geslacht=None,
     leeftijd=None,
@@ -119,6 +119,7 @@ def database_query(query, parameters=()):
             detail="De database is momenteel niet beschikbaar.",
         ) from fout
 
+
 @app.get("/")
 def status():
     return {
@@ -165,7 +166,7 @@ def beschikbare_filters():
     resultaat = {}
 
     for naam, kolom in FILTERS.items():
-        query = f"""  # nosec B608 - kolomnamen komen uit FILTERS (whitelist)
+        query = f"""
             SELECT DISTINCT {kolom}
             FROM werkloosheid
             ORDER BY {kolom};
@@ -212,7 +213,7 @@ def werkloosheid(
         periode_type,
     )
 
-    query = f"""  # nosec B608 - kolomnamen komen uit FILTERS (whitelist)
+    query = f"""
         SELECT
             periode,
             geslacht,
@@ -239,7 +240,7 @@ def werkloosheid(
         parameters + [limit, offset],
     )
 
-    query = f"""  # nosec B608 - kolomnamen komen uit FILTERS (whitelist)
+    count_query = f"""
         SELECT COUNT(*)
         FROM werkloosheid
         {where};
@@ -310,7 +311,7 @@ def trends(
         periode_type,
     )
 
-    query = f"""  # nosec B608 - kolomnamen komen uit FILTERS (whitelist)
+    query = f"""
         SELECT
             periode,
             AVG(werkloosheidspercentage) AS gemiddeld_percentage,
@@ -377,6 +378,69 @@ def importgeschiedenis(
     return {
         "aantal": len(rijen),
         "importgeschiedenis": [
+            dict(zip(kolommen, rij))
+            for rij in rijen
+        ],
+    }
+
+
+@app.get("/api/importstatistieken")
+def importstatistieken():
+    query = """
+        SELECT
+            COUNT(*) AS totaal_imports,
+            COUNT(*) FILTER (
+                WHERE status = 'succesvol'
+            ) AS succesvolle_imports,
+            COUNT(*) FILTER (
+                WHERE status IS DISTINCT FROM 'succesvol'
+            ) AS mislukte_imports,
+            COALESCE(AVG(duur_seconden), 0) AS gemiddelde_duur,
+            COALESCE(SUM(geldige_rijen), 0) AS totaal_verwerkte_rijen
+        FROM import_log;
+    """
+
+    resultaat = database_query(query)[0]
+
+    return {
+        "totaal_imports": resultaat[0],
+        "succesvolle_imports": resultaat[1],
+        "mislukte_imports": resultaat[2],
+        "gemiddelde_duur_seconden": round(float(resultaat[3]), 2),
+        "totaal_verwerkte_rijen": resultaat[4],
+    }
+
+
+@app.get("/api/importfouten")
+def importfouten(
+    limit: int = Query(default=10, ge=1, le=100),
+):
+    query = """
+        SELECT
+            gestart_op,
+            afgerond_op,
+            status,
+            foutmelding,
+            duur_seconden
+        FROM import_log
+        WHERE status IS DISTINCT FROM 'succesvol'
+        ORDER BY gestart_op DESC
+        LIMIT %s;
+    """
+
+    rijen = database_query(query, (limit,))
+
+    kolommen = [
+        "gestart_op",
+        "afgerond_op",
+        "status",
+        "foutmelding",
+        "duur_seconden",
+    ]
+
+    return {
+        "aantal": len(rijen),
+        "importfouten": [
             dict(zip(kolommen, rij))
             for rij in rijen
         ],
