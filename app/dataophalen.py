@@ -1,6 +1,9 @@
+
 import requests
 from pydantic import BaseModel, Field, ValidationError
 from app.db import opslaan
+from app.loggingconfig import logger
+
 
 URL = "https://datasets.cbs.nl/odata/v1/CBS/85455NED/Observations"
 PAGINA_GROOTTE = 50000
@@ -114,12 +117,21 @@ if __name__ == "__main__":
         opslaan(geldig)
 
     except requests.Timeout:
+        logger.exception("Time-out bij ophalen CBS-data")
         print("Time-out: de CBS-API reageerde niet op tijd")
+
     except requests.HTTPError as e:
+        logger.exception("HTTP-fout bij ophalen CBS-data")
         print(f"HTTP-fout: {e}")
-    except requests.RequestException as e:
-        print(f"Verbindingsfout: {e}")
+
+    except requests.RequestException:
+        logger.exception("Verbindingsfout bij CBS-API")
+        print("Verbindingsfout bij ophalen CBS-data")
+
     except ValueError as e:
+        logger.exception("Fout bij verwerken CBS-data")
         print(e)
-    except Exception as e:
-        print(f"Fout bij verwerken of opslaan: {e}")
+
+    except Exception:
+        logger.exception("Onverwachte fout tijdens import")
+        print("Fout bij verwerken of opslaan. Bekijk logs/app.log")
