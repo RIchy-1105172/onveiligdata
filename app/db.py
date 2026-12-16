@@ -8,13 +8,19 @@ load_dotenv()
 
 
 def verbinden():
-    return psycopg.connect(
-        host=os.getenv("DB_HOST"),
-        port=os.getenv("DB_PORT"),
-        dbname=os.getenv("DB_NAME"),
-        user=os.getenv("DB_USER"),
-        password=os.getenv("DB_PASSWORD"),
-    )
+    try:
+        return psycopg.connect(
+            host=os.getenv("DB_HOST"),
+            port=os.getenv("DB_PORT"),
+            dbname=os.getenv("DB_NAME"),
+            user=os.getenv("DB_USER"),
+            password=os.getenv("DB_PASSWORD"),
+            connect_timeout=10,
+            application_name="cbs_werkloosheid",
+        )
+    except psycopg.OperationalError:
+        logger.exception("Verbinding met PostgreSQL mislukt")
+        raise
 
 
 def opslaan(rijen):
@@ -32,6 +38,9 @@ def opslaan(rijen):
         for rij in rijen
     ]
 
+    if not gegevens:
+        logger.warning("Geen gegevens om op te slaan")
+        return 0
 
     query = """
         INSERT INTO werkloosheid (
@@ -62,7 +71,13 @@ def opslaan(rijen):
         with conn.cursor() as cur:
             cur.executemany(query, gegevens)
 
-    print(f"{len(gegevens)} rijen opgeslagen in PostgreSQL")
+    logger.info(
+        "%s rijen opgeslagen in PostgreSQL",
+        len(gegevens),
+    )
+
+    return len(gegevens)
+
 
 def test_sql_injectie():
     kwaadaardige_input = "'; DROP TABLE werkloosheid; --"
@@ -74,8 +89,8 @@ def test_sql_injectie():
             cur.execute(query, (kwaadaardige_input,))
             resultaat = cur.fetchall()
 
-    print("SQL-injectietest uitgevoerd.")
-    print("Aantal resultaten:", len(resultaat))
+    logger.info("SQL-injectietest uitgevoerd.")
+    logger.info("Aantal resultaten: %s", len(resultaat))
 
 
 def controleer_data():

@@ -49,17 +49,49 @@ def ophalendata():
                 antwoord.raise_for_status()
                 break
 
-            except (requests.Timeout, requests.ConnectionError, requests.HTTPError):
+
+            except (requests.Timeout, requests.ConnectionError) as fout:
+
                 if poging == MAX_POGINGEN:
                     raise
 
                 wachttijd = WACHTTIJD * (2 ** (poging - 1))
 
                 logger.warning(
-                    "Ophalen mislukt (poging %s/%s). Nieuwe poging over %s seconden.",
-                    poging,
-                    MAX_POGINGEN,
+
+                    "Netwerkfout bij CBS-aanvraag: %s. "
+
+                    "Nieuwe poging over %s seconden.",
+
+                    fout,
+
                     wachttijd,
+
+                )
+
+                time.sleep(wachttijd)
+
+
+            except requests.HTTPError as fout:
+
+                status = antwoord.status_code
+
+                if status != 429 and status < 500:
+                    raise
+
+                if poging == MAX_POGINGEN:
+                    raise
+
+                wachttijd = WACHTTIJD * (2 ** (poging - 1))
+
+                logger.warning(
+
+                    "CBS API gaf HTTP %s. Nieuwe poging over %s seconden.",
+
+                    status,
+
+                    wachttijd,
+
                 )
 
                 time.sleep(wachttijd)
@@ -75,8 +107,6 @@ def ophalendata():
             "%s waarnemingen opgehaald",
             len(alle_rijen)
         )
-
-        print(f"{len(alle_rijen)} waarnemingen opgehaald")
 
         skip += len(rijen)
 
@@ -168,11 +198,15 @@ if __name__ == "__main__":
         gecombineerd = combineer(ruw)
         geldig, fouten = valideer(gecombineerd)
 
-        print("\nResultaten:")
-        print(f"Ruwe waarnemingen: {len(ruw)}")
-        print(f"Gecombineerde rijen: {len(gecombineerd)}")
-        print(f"Geldige rijen: {len(geldig)}")
-        print(f"Ongeldige rijen: {fouten}")
+        logger.info(
+            "Importresultaten: ruwe waarnemingen=%s, "
+            "gecombineerde rijen=%s, geldige rijen=%s, "
+            "ongeldige rijen=%s",
+            len(ruw),
+            len(gecombineerd),
+            len(geldig),
+            fouten,
+        )
 
         opslaan(geldig)
         controleer_data()

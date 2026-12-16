@@ -1,16 +1,34 @@
+
 import logging
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-PROJECT_MAP = Path(__file__).resolve().parent.parent
-LOG_MAP = PROJECT_MAP / "logs"
+
+LOG_MAP = Path(__file__).resolve().parent.parent / "logs"
 LOG_MAP.mkdir(exist_ok=True)
 
-logging.basicConfig(
-    filename=LOG_MAP / "app.log",
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
+LOG_BESTAND = LOG_MAP / "app.log"
+
+bestand_handler = RotatingFileHandler(
+    LOG_BESTAND,
+    maxBytes=5 * 1024 * 1024,
+    backupCount=3,
     encoding="utf-8",
-    filemode="a"
+)
+
+console_handler = logging.StreamHandler()
+
+logging.basicConfig(
+    level=logging.INFO,
+    format=(
+        "%(asctime)s - %(levelname)s - "
+        "%(name)s - %(message)s"
+    ),
+    handlers=[
+        bestand_handler,
+        console_handler,
+    ],
+    force=True,
 )
 
 logger = logging.getLogger("cbs_app")

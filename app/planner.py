@@ -25,21 +25,31 @@ def volgende_run():
     return gepland
 
 
+
 def voer_import_uit():
     logger.info("Geplande CBS-import wordt gestart")
 
-    resultaat = subprocess.run(  # nosec B603 - vaste argumenten, geen shell
-        [sys.executable, "-m", "app.dataophalen"],
-        check=False,
-    )
-
-    if resultaat.returncode == 0:
-        logger.info("CBS-import succesvol afgerond")
-    else:
-        logger.error(
-            "CBS-import mislukt met exitcode %s",
-            resultaat.returncode,
+    try:
+        resultaat = subprocess.run(
+            [sys.executable, "-m", "app.dataophalen"],
+            check=False,
+            timeout=3600,
         )
+
+        if resultaat.returncode == 0:
+            logger.info("CBS-import succesvol afgerond")
+        else:
+            logger.error(
+                "CBS-import mislukt met exitcode %s",
+                resultaat.returncode,
+            )
+
+    except subprocess.TimeoutExpired:
+        logger.error("CBS-import afgebroken: maximale duur van 1 uur bereikt")
+
+    except Exception:
+        logger.exception("Onverwachte fout tijdens het starten van de CBS-import")
+
 
 
 def main():
@@ -48,19 +58,18 @@ def main():
 
     while True:
         gepland = volgende_run()
-        wachttijd = (gepland - datetime.now(timezone.utc)).total_seconds()
+        wachttijd = (
+            gepland - datetime.now(timezone.utc)
+        ).total_seconds()
 
         logger.info(
             "Volgende CBS-import gepland op %s UTC",
             gepland.isoformat(),
         )
 
-        wachttijd = (
-                gepland - datetime.now(timezone.utc)
-        ).total_seconds()
-
         time.sleep(max(wachttijd, 0))
         voer_import_uit()
+
 
 
 if __name__ == "__main__":
